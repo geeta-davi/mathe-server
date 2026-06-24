@@ -12,6 +12,7 @@ import { SessionStore } from '../sessions/session-store.service';
 import { User, UserStatus } from '../users/entities/user.entity';
 import { presentUser, type UserProfile } from '../users/user-profile';
 import { AuthIdentity } from './entities/auth-identity.entity';
+import { AuthProviderKey } from './social/auth-provider.enum';
 import { SocialAuthProviderRegistry } from './social/social-auth-provider.registry';
 import type { SocialIdentity } from './social/types/social-auth-provider.interface';
 import type { JwtPayload } from './types/jwt-payload';
@@ -90,6 +91,109 @@ export class AuthService {
     return presentUser(user);
   }
 
+  /**
+   * "Explore as guest": find-or-create an anonymous user keyed by the client's
+   * device id and issue the same session a social login would. Idempotent per
+   * device, so a returning guest gets the same account back.
+   */
+  async loginAsGuest(
+    deviceId: string,
+    ctx: AuthContext,
+  ): Promise<TokenPair & { user: UserProfile }> {
+    const user = await this.findOrCreateGuest(deviceId);
+    this.assertLoginable(user);
+    await this.users.update({ id: user.id }, { lastLoginAt: new Date() });
+    const tokens = await this.issueTokens(user, ctx);
+    this.logger.log(
+      { event: 'auth.guest.login', id: user.id, ip: ctx.ip },
+      'Auth',
+    );
+    return { ...tokens, user: presentUser(user) };
+  }
+
+  /**
+   * Upgrade a logged-in guest by linking a social identity. If the social account
+   * is NEW it links onto the guest in place (all guest data preserved → `linked`);
+   * if it ALREADY belongs to another user we sign into that account and discard the
+   * guest (`switched_existing`).
+   */
+  async upgradeGuest(
+    guestUserId: string,
+    guestSessionId: string,
+    provider: string,
+    idToken: string,
+    ctx: AuthContext,
+  ): Promise<
+    TokenPair & {
+      user: UserProfile;
+      outcome: 'linked' | 'switched_existing';
+    }
+  > {
+    const guest = await this.loadUser(guestUserId);
+    if (!guest.isGuest) {
+      throw new AppException(
+        { code: 'NOT_A_GUEST', message: 'This account is already registered' },
+        409,
+      );
+    }
+    const identity = await this.registry.get(provider).verify(idToken);
+
+    const existing = await this.identities.findOne({
+      where: {
+        provider: identity.provider,
+        providerUserId: identity.providerUserId,
+      },
+    });
+
+    if (existing && existing.userId !== guestUserId) {
+      // The social account already exists → sign into it, discard the guest.
+      const target = await this.loadUser(existing.userId);
+      this.assertLoginable(target);
+      await this.identities.update(
+        { id: existing.id },
+        {
+          lastUsedAt: new Date(),
+          email: identity.email,
+          displayName: identity.displayName,
+          avatarUrl: identity.avatarUrl,
+        },
+      );
+      await this.users.update({ id: target.id }, { lastLoginAt: new Date() });
+      await this.sessions.revoke(guestSessionId);
+      await this.identities.softDelete({
+        userId: guestUserId,
+        provider: AuthProviderKey.DEVICE,
+      });
+      await this.users.softDelete({ id: guestUserId });
+      const tokens = await this.issueTokens(target, ctx);
+      this.logger.log(
+        { event: 'auth.guest.upgrade', outcome: 'switched', id: target.id },
+        'Auth',
+      );
+      return {
+        ...tokens,
+        user: presentUser(target),
+        outcome: 'switched_existing',
+      };
+    }
+
+    // New social identity → link it onto the guest in place (data preserved).
+    const upgraded = await this.linkIdentityToGuest(guest, identity);
+    this.assertLoginable(upgraded);
+    await this.sessions.revoke(guestSessionId);
+    const tokens = await this.issueTokens(upgraded, ctx);
+    this.logger.log(
+      {
+        event: 'auth.guest.upgrade',
+        outcome: 'linked',
+        id: upgraded.id,
+        provider,
+      },
+      'Auth',
+    );
+    return { ...tokens, user: presentUser(upgraded), outcome: 'linked' };
+  }
+
   /* ------------------------------ internals ------------------------------ */
 
   private async findOrCreateUser(identity: SocialIdentity): Promise<User> {
@@ -166,6 +270,119 @@ export class AuthService {
         }),
       );
       return user;
+    });
+  }
+
+  private async findOrCreateGuest(deviceId: string): Promise<User> {
+    const existing = await this.identities.findOne({
+      where: { provider: AuthProviderKey.DEVICE, providerUserId: deviceId },
+    });
+    if (existing) {
+      const user = await this.loadUser(existing.userId);
+      if (user.isGuest) {
+        await this.identities.update(
+          { id: existing.id },
+          { lastUsedAt: new Date() },
+        );
+        return user;
+      }
+      // The device already upgraded to a real account; "guest" should start
+      // fresh, so retire the device link (frees the id) and mint a new guest.
+      await this.identities.softDelete({ id: existing.id });
+    }
+
+    try {
+      return await this.createGuestWithDevice(deviceId);
+    } catch (err) {
+      if (
+        err instanceof QueryFailedError &&
+        (err.driverError as { code?: string }).code === PG_UNIQUE_VIOLATION
+      ) {
+        const again = await this.identities.findOne({
+          where: { provider: AuthProviderKey.DEVICE, providerUserId: deviceId },
+        });
+        if (again) return this.loadUser(again.userId);
+      }
+      throw err;
+    }
+  }
+
+  private createGuestWithDevice(deviceId: string): Promise<User> {
+    return this.dataSource.transaction(async (em) => {
+      const userRepo = em.getRepository(User);
+      const identityRepo = em.getRepository(AuthIdentity);
+      const user = await userRepo.save(
+        userRepo.create({
+          isGuest: true,
+          status: UserStatus.ACTIVE,
+          // Guests skip onboarding — they explore immediately, name themselves later.
+          onboardingCompletedAt: new Date(),
+        }),
+      );
+      await identityRepo.save(
+        identityRepo.create({
+          userId: user.id,
+          provider: AuthProviderKey.DEVICE,
+          providerUserId: deviceId,
+          lastUsedAt: new Date(),
+        }),
+      );
+      return user;
+    });
+  }
+
+  /** Attach a verified social identity to an existing guest, in place. */
+  private linkIdentityToGuest(
+    guest: User,
+    identity: SocialIdentity,
+  ): Promise<User> {
+    return this.dataSource.transaction(async (em) => {
+      const userRepo = em.getRepository(User);
+      const identityRepo = em.getRepository(AuthIdentity);
+
+      // Only claim the email if no other user already owns it (citext-unique).
+      let email = guest.email;
+      let emailVerified = guest.emailVerified;
+      if (!email && identity.email) {
+        const taken = await userRepo.findOne({
+          where: { email: identity.email },
+        });
+        if (!taken) {
+          email = identity.email;
+          emailVerified = identity.emailVerified;
+        }
+      }
+
+      await userRepo.update(
+        { id: guest.id },
+        {
+          isGuest: false,
+          email,
+          emailVerified,
+          displayName: guest.displayName ?? identity.displayName,
+          avatarUrl: guest.avatarUrl ?? identity.avatarUrl,
+          lastLoginAt: new Date(),
+        },
+      );
+      await identityRepo.save(
+        identityRepo.create({
+          userId: guest.id,
+          provider: identity.provider,
+          providerUserId: identity.providerUserId,
+          email: identity.email,
+          displayName: identity.displayName,
+          avatarUrl: identity.avatarUrl,
+          lastUsedAt: new Date(),
+        }),
+      );
+      const updated = await userRepo.findOne({ where: { id: guest.id } });
+      if (!updated) {
+        throw new AppException(
+          { code: 'USER_NOT_FOUND', message: 'Upgraded user not found' },
+          500,
+        );
+      }
+      return updated;
     });
   }
 

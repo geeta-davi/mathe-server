@@ -13,10 +13,13 @@ dev/test). Feature modules (learn, streaks, notifications, battle) come later.
 
 ### Onboarding endpoints
 - `POST /v1/auth/social/:provider` (+ `/v1/auth/google` alias), `POST /v1/auth/refresh`, `POST /v1/auth/logout`, `GET /v1/auth/me`
+- `POST /v1/auth/guest` `{ deviceId }` — anonymous "explore as guest" (find-or-create a device-keyed `User{ isGuest:true }`, onboarding pre-skipped). `POST /v1/auth/guest/upgrade` `{ provider, idToken }` (auth'd as the guest) — links a social identity: a **new** account links in place (`outcome:'linked'`, data kept); an **existing** one signs into it and discards the guest (`outcome:'switched_existing'`).
 - `GET /v1/me`, `PATCH /v1/me/profile` (displayName/username/avatarUrl), `POST /v1/me/onboarding/skip`, `POST /v1/me/avatar/upload-url`
 - `GET /v1/users/check-username?username=` → `{ available, reason? }`
 
-Auth: end-users are social-only (no password); identity = `AuthIdentity (provider, providerUserId)`. `username`/`email` are citext-unique. The avatar flow returns a presigned R2 PUT URL; the client uploads direct to R2, then PATCHes the (own-bucket, HEAD-verified) `avatarUrl`.
+Auth: end-users are social-only (no password) **or anonymous guests**; identity = `AuthIdentity (provider, providerUserId)` — a guest's `provider` is `device` and `providerUserId` is a client device id (not token-verified, so it's not in the social registry). `User.isGuest` is exposed on the profile. `username`/`email` are citext-unique. The avatar flow returns a presigned R2 PUT URL; the client uploads direct to R2, then PATCHes the (own-bucket, HEAD-verified) `avatarUrl`.
+
+> **Prod migration:** the `is_guest` column + the `device` value on `auth_provider_enum` are auto-applied by dev `synchronize`; generate a migration before any non-synchronize deploy.
 
 ## Run it locally
 

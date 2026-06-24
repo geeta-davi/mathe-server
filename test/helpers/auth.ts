@@ -10,6 +10,10 @@ export const uniqueEmail = (prefix: string): string =>
 export const uniqueSub = (prefix = 'g'): string =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
+/** A unique client device id (for guest login). */
+export const uniqueDeviceId = (prefix = 'dev'): string =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+
 export interface RegisteredUser {
   userId: string;
   email: string | null;
@@ -48,6 +52,35 @@ export async function registerSocialUser(
   return {
     userId: body.data.user.id,
     email: body.data.user.email,
+    accessToken: body.data.accessToken,
+    refreshToken: body.data.refreshToken,
+  };
+}
+
+export interface RegisteredGuest {
+  userId: string;
+  deviceId: string;
+  accessToken: string;
+  refreshToken: string;
+}
+
+/** Create an anonymous guest via the device-id path (one call → a logged-in guest). */
+export async function registerGuest(
+  server: App,
+  deviceId: string = uniqueDeviceId(),
+): Promise<RegisteredGuest> {
+  const res = await request(server)
+    .post('/v1/auth/guest')
+    .send({ deviceId })
+    .expect(200);
+  const body = asSuccess<{
+    accessToken: string;
+    refreshToken: string;
+    user: { id: string };
+  }>(res.body);
+  return {
+    userId: body.data.user.id,
+    deviceId,
     accessToken: body.data.accessToken,
     refreshToken: body.data.refreshToken,
   };

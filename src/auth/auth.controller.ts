@@ -13,8 +13,10 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ApiErrorResponse } from '../common/swagger/api-error-response.decorator';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
+import { GuestLoginDto } from './dto/guest-login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { SocialLoginDto } from './dto/social-login.dto';
+import { UpgradeGuestDto } from './dto/upgrade-guest.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { AuthProviderKey } from './social/auth-provider.enum';
 import type { AuthenticatedUser } from './strategies/jwt.strategy';
@@ -56,6 +58,44 @@ export class AuthController {
       ip,
       userAgent,
     });
+  }
+
+  /** "Explore as guest": find-or-create a device-keyed anonymous user. */
+  @Post('guest')
+  @HttpCode(200)
+  guest(
+    @Body() dto: GuestLoginDto,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.auth.loginAsGuest(dto.deviceId, { ip, userAgent });
+  }
+
+  /** Upgrade the current guest by linking a social identity (e.g. Google). */
+  @Post('guest/upgrade')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiErrorResponse({ status: 409, code: 'NOT_A_GUEST' })
+  @ApiErrorResponse({ status: 400, code: 'SOCIAL_PROVIDER_UNSUPPORTED' })
+  @ApiErrorResponse({ status: 401, code: 'SOCIAL_TOKEN_INVALID' })
+  @ApiErrorResponse({ status: 403, code: 'ACCOUNT_SUSPENDED' })
+  upgrade(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpgradeGuestDto,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.auth.upgradeGuest(
+      user.id,
+      user.sessionId,
+      dto.provider,
+      dto.idToken,
+      {
+        ip,
+        userAgent,
+      },
+    );
   }
 
   @Post('refresh')

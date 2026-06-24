@@ -50,6 +50,14 @@ export class User extends BaseEntity {
   })
   status!: UserStatus;
 
+  /**
+   * Anonymous "explore as guest" account: a real user keyed by a device identity
+   * (`AuthIdentity` provider `device`). Flipped to false when the guest links a
+   * social identity (the guest→Google upgrade).
+   */
+  @Column({ type: 'boolean', default: false })
+  isGuest!: boolean;
+
   @Column({ type: 'timestamptz', nullable: true })
   lastLoginAt!: Date | null;
 

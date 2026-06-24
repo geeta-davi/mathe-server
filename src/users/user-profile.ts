@@ -11,6 +11,8 @@ export interface UserProfile {
   needsOnboarding: boolean;
   /** True once a username has been claimed. */
   profileComplete: boolean;
+  /** True for an anonymous guest until they link a social identity. */
+  isGuest: boolean;
   createdAt: Date;
 }
 
@@ -23,6 +25,7 @@ export function presentUser(u: User): UserProfile {
     avatarUrl: u.avatarUrl,
     needsOnboarding: u.onboardingCompletedAt == null,
     profileComplete: u.username != null,
+    isGuest: u.isGuest,
     createdAt: u.createdAt,
   };
 }

@@ -6,4 +6,10 @@
 export enum AuthProviderKey {
   GOOGLE = 'google',
   APPLE = 'apple',
+  /**
+   * Anonymous guest. `providerUserId` is a client-generated device id (not a
+   * verified token), so this provider is NOT in the social registry — only the
+   * guest login/upgrade service path uses it.
+   */
+  DEVICE = 'device',
 }
