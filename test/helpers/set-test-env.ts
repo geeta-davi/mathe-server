@@ -15,3 +15,17 @@ process.env.DB_SYNCHRONIZE = 'false';
 
 // Keep the pool small so the suite stays well under Postgres `max_connections`.
 process.env.DB_POOL_MAX = '5';
+
+// Isolate test Redis keys from dev on a shared server by pinning the last logical
+// database index. Dev/prod stay on db 0.
+process.env.REDIS_DB = '15';
+
+// Stable test secrets so the suite never depends on a developer's .env values.
+process.env.JWT_ACCESS_SECRET = 'test-jwt-access-secret-0123456789';
+// The real GoogleAuthProvider is stubbed in createTestApp; this only satisfies
+// env validation at boot.
+process.env.GOOGLE_CLIENT_IDS = 'test-client-id';
+
+// Storage: use the in-process console stub (deterministic fake URLs, no network).
+process.env.STORAGE_DRIVER = 'console';
+process.env.R2_PUBLIC_BASE_URL = 'https://test-cdn.local';

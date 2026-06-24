@@ -10,6 +10,6 @@ async function bootstrap() {
   // later phases) lets BullMQ workers finish in-flight jobs on SIGTERM/SIGINT.
   app.enableShutdownHooks();
   setupSwagger(app);
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(process.env.PORT ?? 4000);
 }
 void bootstrap();

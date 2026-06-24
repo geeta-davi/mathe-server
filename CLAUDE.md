@@ -1,23 +1,39 @@
 # mb-server — MathBooster backend
 
-NestJS 11 + TypeScript + PostgreSQL (TypeORM). See the root `../CLAUDE.md` for the
-product goal and feature roadmap. This file is the backend's working conventions.
+NestJS 11 + TypeScript + PostgreSQL (TypeORM) + Redis (sessions). See the root
+`../CLAUDE.md` for the product goal and feature roadmap. This file is the backend's
+working conventions.
 
-**Current state: infrastructure + error-handling foundation only.** No API
-endpoints yet beyond `/v1/health` — Redis, auth, and feature modules are added in
-later passes. When you add a feature, follow the conventions below.
+**Current state: infra foundation + onboarding backend.** Built: infra (config,
+logging, envelopes, exception filter, Postgres, Redis), **Google social auth**
+(extensible registry — Apple next), **Redis-backed sessions** (refresh rotation +
+reuse-detection + instant logout), **user profile/username** onboarding, and
+**Cloudflare R2 avatar storage** (presigned uploads; `console` driver stub for
+dev/test). Feature modules (learn, streaks, notifications, battle) come later.
+
+### Onboarding endpoints
+- `POST /v1/auth/social/:provider` (+ `/v1/auth/google` alias), `POST /v1/auth/refresh`, `POST /v1/auth/logout`, `GET /v1/auth/me`
+- `GET /v1/me`, `PATCH /v1/me/profile` (displayName/username/avatarUrl), `POST /v1/me/onboarding/skip`, `POST /v1/me/avatar/upload-url`
+- `GET /v1/users/check-username?username=` → `{ available, reason? }`
+
+Auth: end-users are social-only (no password); identity = `AuthIdentity (provider, providerUserId)`. `username`/`email` are citext-unique. The avatar flow returns a presigned R2 PUT URL; the client uploads direct to R2, then PATCHes the (own-bucket, HEAD-verified) `avatarUrl`.
 
 ## Run it locally
 
-Prereqs: a running Postgres.
+Prereqs: a running Postgres **and Redis**.
 
 ```bash
-cp .env.example .env          # adjust DB_USERNAME / DB_PASSWORD for your machine
+cp .env.example .env          # adjust DB_USERNAME / DB_PASSWORD; STORAGE_DRIVER=console for dev
 createdb mb_server            # dev DB
 createdb mb_server_test       # e2e test DB (name MUST end in _test)
+# Extensions (dev synchronize won't create them; e2e global-setup does):
+psql mb_server -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp"; CREATE EXTENSION IF NOT EXISTS citext;'
 npm install
-npm run start:dev             # http://localhost:3000  (DB_SYNCHRONIZE=true auto-builds schema in dev)
+npm run start:dev             # http://localhost:4000  (DB_SYNCHRONIZE=true auto-builds schema in dev)
 ```
+
+Avatars use `STORAGE_DRIVER=console` (fake URLs) until you set the Cloudflare R2
+vars (`R2_*` + `STORAGE_DRIVER=r2`): an R2 bucket + API token + public domain + CORS.
 
 Quick checks: `GET /v1/health` → `{"data":{"status":"ok"},"meta":{...}}`; API docs at
 `GET /docs`.
@@ -30,12 +46,14 @@ npm run typecheck   # tsc --noEmit
 npm run lint        # eslint --fix
 ```
 
-E2E uses a real Postgres. `test/helpers/set-test-env.ts` overrides the suite to
-`mb_server_test`; `test/helpers/global-setup.ts` **rebuilds the schema once** and
-has a **hard guard** that refuses to run unless the DB name ends in `_test` (it
-drops the schema — this protects the dev DB).
-Boot the app for a test with `createTestApp()`. Current suites: `app.e2e-spec.ts`
-(health + envelope) and `system/errors.e2e-spec.ts` (500 + validation envelopes).
+E2E uses real Postgres + Redis. `test/helpers/set-test-env.ts` pins the suite to
+`mb_server_test` + `REDIS_DB=15` + `STORAGE_DRIVER=console`; `global-setup.ts`
+**rebuilds the schema once** and **hard-guards** that the DB name ends in `_test`
+AND `REDIS_DB===15` (it drops the schema — protects dev). `createTestApp()` boots
+the full app with the real `GoogleAuthProvider` swapped for a deterministic stub
+(`makeGoogleToken({sub,...})`); `registerSocialUser(server)` mints a logged-in
+user. Suites cover health/errors, auth (login/session), users (check-username,
+profile), and storage (avatar upload-url).
 
 ## Conventions (follow these when adding a feature)
 

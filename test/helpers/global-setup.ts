@@ -22,6 +22,12 @@ export default async function globalSetup(): Promise<void> {
         'global-setup drops and rebuilds the schema. Test databases must end with "_test".',
     );
   }
+  // Same guard for Redis: the suite must be pinned to the dedicated logical db.
+  if (process.env.REDIS_DB !== '15') {
+    throw new Error(
+      `Refusing to run e2e setup with REDIS_DB="${process.env.REDIS_DB ?? '(unset)'}" — tests must use Redis db 15.`,
+    );
+  }
   const ds = new DataSource({
     type: 'postgres',
     host: process.env.DB_HOST,
