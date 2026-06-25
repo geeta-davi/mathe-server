@@ -64,4 +64,18 @@ export class User extends BaseEntity {
   /** Set when the user completes OR skips profile setup. */
   @Column({ type: 'timestamptz', nullable: true })
   onboardingCompletedAt!: Date | null;
+
+  /**
+   * ISO 3166-1 alpha-2 country code (e.g. "IN"). Auto-detected at sign-in from the
+   * device region, falling back to the request IP. For region targeting.
+   */
+  @Column({ type: 'varchar', length: 2, nullable: true })
+  country!: string | null;
+
+  /**
+   * IANA timezone (e.g. "Asia/Kolkata"). Auto-detected from the device at sign-in;
+   * lets the notification scheduler send at a sensible local hour.
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  timezone!: string | null;
 }

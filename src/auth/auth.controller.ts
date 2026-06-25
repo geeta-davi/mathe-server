@@ -36,12 +36,14 @@ export class AuthController {
     @Param('provider') provider: string,
     @Body() dto: SocialLoginDto,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
+    @Headers() headers: Record<string, string>,
   ) {
-    return this.auth.loginWithProvider(provider, dto.idToken, {
-      ip,
-      userAgent,
-    });
+    return this.auth.loginWithProvider(
+      provider,
+      dto.idToken,
+      { ip, userAgent: headers['user-agent'] },
+      { country: dto.country, timezone: dto.timezone, headers },
+    );
   }
 
   /** Convenience alias for the first provider. */
@@ -52,12 +54,14 @@ export class AuthController {
   google(
     @Body() dto: SocialLoginDto,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
+    @Headers() headers: Record<string, string>,
   ) {
-    return this.auth.loginWithProvider(AuthProviderKey.GOOGLE, dto.idToken, {
-      ip,
-      userAgent,
-    });
+    return this.auth.loginWithProvider(
+      AuthProviderKey.GOOGLE,
+      dto.idToken,
+      { ip, userAgent: headers['user-agent'] },
+      { country: dto.country, timezone: dto.timezone, headers },
+    );
   }
 
   /** "Explore as guest": find-or-create a device-keyed anonymous user. */
@@ -66,9 +70,13 @@ export class AuthController {
   guest(
     @Body() dto: GuestLoginDto,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
+    @Headers() headers: Record<string, string>,
   ) {
-    return this.auth.loginAsGuest(dto.deviceId, { ip, userAgent });
+    return this.auth.loginAsGuest(
+      dto.deviceId,
+      { ip, userAgent: headers['user-agent'] },
+      { country: dto.country, timezone: dto.timezone, headers },
+    );
   }
 
   /** Upgrade the current guest by linking a social identity (e.g. Google). */
@@ -84,17 +92,15 @@ export class AuthController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: UpgradeGuestDto,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
+    @Headers() headers: Record<string, string>,
   ) {
     return this.auth.upgradeGuest(
       user.id,
       user.sessionId,
       dto.provider,
       dto.idToken,
-      {
-        ip,
-        userAgent,
-      },
+      { ip, userAgent: headers['user-agent'] },
+      { country: dto.country, timezone: dto.timezone, headers },
     );
   }
 

@@ -8,6 +8,7 @@ import type { AuthContext, TokenPair } from '../auth-core/auth.types';
 import { AppException } from '../common/exceptions/app.exception';
 import { AppLogger } from '../common/logger/app-logger.service';
 import type { EnvVars } from '../config/env.validation';
+import { LocaleResolverService } from '../geo/locale-resolver.service';
 import { SessionStore } from '../sessions/session-store.service';
 import { User, UserStatus } from '../users/entities/user.entity';
 import { presentUser, type UserProfile } from '../users/user-profile';
@@ -18,6 +19,13 @@ import type { SocialIdentity } from './social/types/social-auth-provider.interfa
 import type { JwtPayload } from './types/jwt-payload';
 
 const PG_UNIQUE_VIOLATION = '23505';
+
+/** Device locale hints (from the client) carried into the login flow. */
+export interface LoginLocaleHints {
+  country?: string | null;
+  timezone?: string | null;
+  headers?: Record<string, unknown> | null;
+}
 
 /**
  * End-user authentication via social providers. The registry verifies the IdP
@@ -36,6 +44,7 @@ export class AuthService {
     private readonly sessions: SessionStore,
     private readonly jwt: JwtService,
     private readonly config: ConfigService<EnvVars, true>,
+    private readonly localeResolver: LocaleResolverService,
     private readonly logger: AppLogger,
   ) {}
 
@@ -43,11 +52,17 @@ export class AuthService {
     provider: string,
     idToken: string,
     ctx: AuthContext,
+    hints?: LoginLocaleHints,
   ): Promise<TokenPair & { user: UserProfile }> {
     const identity = await this.registry.get(provider).verify(idToken);
     const user = await this.findOrCreateUser(identity);
     this.assertLoginable(user);
-    await this.users.update({ id: user.id }, { lastLoginAt: new Date() });
+    const locale = this.localePatch(ctx, hints);
+    await this.users.update(
+      { id: user.id },
+      { lastLoginAt: new Date(), ...locale },
+    );
+    Object.assign(user, locale);
     const tokens = await this.issueTokens(user, ctx);
     this.logger.log(
       { event: 'auth.social.login', provider, id: user.id, ip: ctx.ip },
@@ -99,10 +114,16 @@ export class AuthService {
   async loginAsGuest(
     deviceId: string,
     ctx: AuthContext,
+    hints?: LoginLocaleHints,
   ): Promise<TokenPair & { user: UserProfile }> {
     const user = await this.findOrCreateGuest(deviceId);
     this.assertLoginable(user);
-    await this.users.update({ id: user.id }, { lastLoginAt: new Date() });
+    const locale = this.localePatch(ctx, hints);
+    await this.users.update(
+      { id: user.id },
+      { lastLoginAt: new Date(), ...locale },
+    );
+    Object.assign(user, locale);
     const tokens = await this.issueTokens(user, ctx);
     this.logger.log(
       { event: 'auth.guest.login', id: user.id, ip: ctx.ip },
@@ -123,6 +144,7 @@ export class AuthService {
     provider: string,
     idToken: string,
     ctx: AuthContext,
+    hints?: LoginLocaleHints,
   ): Promise<
     TokenPair & {
       user: UserProfile;
@@ -137,6 +159,7 @@ export class AuthService {
       );
     }
     const identity = await this.registry.get(provider).verify(idToken);
+    const locale = this.localePatch(ctx, hints);
 
     const existing = await this.identities.findOne({
       where: {
@@ -158,7 +181,11 @@ export class AuthService {
           avatarUrl: identity.avatarUrl,
         },
       );
-      await this.users.update({ id: target.id }, { lastLoginAt: new Date() });
+      await this.users.update(
+        { id: target.id },
+        { lastLoginAt: new Date(), ...locale },
+      );
+      Object.assign(target, locale);
       await this.sessions.revoke(guestSessionId);
       await this.identities.softDelete({
         userId: guestUserId,
@@ -179,6 +206,10 @@ export class AuthService {
 
     // New social identity → link it onto the guest in place (data preserved).
     const upgraded = await this.linkIdentityToGuest(guest, identity);
+    if (Object.keys(locale).length > 0) {
+      await this.users.update({ id: upgraded.id }, locale);
+      Object.assign(upgraded, locale);
+    }
     this.assertLoginable(upgraded);
     await this.sessions.revoke(guestSessionId);
     const tokens = await this.issueTokens(upgraded, ctx);
@@ -395,6 +426,27 @@ export class AuthService {
       );
     }
     return user;
+  }
+
+  /**
+   * Resolve device locale hints (+ IP fallback) into a partial User update. Only
+   * includes keys we actually resolved, so a login never overwrites a known
+   * country/timezone with null.
+   */
+  private localePatch(
+    ctx: AuthContext,
+    hints?: LoginLocaleHints,
+  ): Partial<Pick<User, 'country' | 'timezone'>> {
+    const { country, timezone } = this.localeResolver.resolve({
+      deviceCountry: hints?.country,
+      deviceTimezone: hints?.timezone,
+      headers: hints?.headers,
+      ip: ctx.ip,
+    });
+    const patch: Partial<Pick<User, 'country' | 'timezone'>> = {};
+    if (country) patch.country = country;
+    if (timezone) patch.timezone = timezone;
+    return patch;
   }
 
   private assertLoginable(user: User): void {

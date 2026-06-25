@@ -55,6 +55,13 @@ export const envValidationSchema = Joi.object({
   // instead of creating a duplicate user. Off by default (identity = provider+sub).
   AUTH_LINK_BY_EMAIL: Joi.boolean().default(false),
 
+  // --- Geo / locale (auto-detect country at sign-in when the device omits it) ---
+  // Offline IP → country fallback via geoip-lite. Disable if always behind a CDN
+  // that sets the country header (then GEOIP_COUNTRY_HEADER alone suffices).
+  GEOIP_ENABLED: Joi.boolean().default(true),
+  // Trusted proxy header carrying the ISO country (e.g. Cloudflare's cf-ipcountry).
+  GEOIP_COUNTRY_HEADER: Joi.string().default('cf-ipcountry'),
+
   // --- Platform staff (admin dashboard) auth ---
   // Separate from the end-user JWT secret. Required.
   ADMIN_JWT_ACCESS_SECRET: Joi.string().min(16).required(),
@@ -124,6 +131,9 @@ export interface EnvVars {
   JWT_REFRESH_TTL_DAYS: number;
   GOOGLE_CLIENT_IDS: string;
   AUTH_LINK_BY_EMAIL: boolean;
+
+  GEOIP_ENABLED: boolean;
+  GEOIP_COUNTRY_HEADER: string;
 
   ADMIN_JWT_ACCESS_SECRET: string;
   ADMIN_JWT_ACCESS_TTL: string;

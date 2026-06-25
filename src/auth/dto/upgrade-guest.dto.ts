@@ -1,6 +1,7 @@
 import { IsString, MinLength } from 'class-validator';
+import { LocaleHintsDto } from './locale-hints.dto';
 
-export class UpgradeGuestDto {
+export class UpgradeGuestDto extends LocaleHintsDto {
   /** The social provider to link, e.g. `google`. */
   @IsString()
   @MinLength(1)

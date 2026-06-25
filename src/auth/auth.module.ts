@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { EnvVars } from '../config/env.validation';
+import { GeoModule } from '../geo/geo.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
@@ -20,6 +21,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     // UsersModule exports the User repo (TypeOrmModule); AuthIdentity is local.
     UsersModule,
     TypeOrmModule.forFeature([AuthIdentity]),
+    GeoModule,
     SessionsModule,
     PassportModule,
     JwtModule.registerAsync({

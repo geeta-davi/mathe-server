@@ -13,6 +13,10 @@ export interface UserProfile {
   profileComplete: boolean;
   /** True for an anonymous guest until they link a social identity. */
   isGuest: boolean;
+  /** ISO 3166-1 alpha-2 (e.g. "IN"); null until detected at sign-in. */
+  country: string | null;
+  /** IANA timezone (e.g. "Asia/Kolkata"); null until detected at sign-in. */
+  timezone: string | null;
   createdAt: Date;
 }
 
@@ -26,6 +30,8 @@ export function presentUser(u: User): UserProfile {
     needsOnboarding: u.onboardingCompletedAt == null,
     profileComplete: u.username != null,
     isGuest: u.isGuest,
+    country: u.country,
+    timezone: u.timezone,
     createdAt: u.createdAt,
   };
 }
