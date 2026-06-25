@@ -1,14 +1,15 @@
 import { Global, Module } from '@nestjs/common';
 import { HashService } from './hash.service';
+import { PasswordService } from './password.service';
 
 /**
  * Cross-cutting cryptographic helpers. Global so any feature can inject
- * `HashService` without importing this module. (Password hashing returns when
- * password-backed actors — e.g. staff — are added.)
+ * `HashService` (opaque tokens) or `PasswordService` (Argon2id password hashing,
+ * used by platform-staff auth) without importing this module.
  */
 @Global()
 @Module({
-  providers: [HashService],
-  exports: [HashService],
+  providers: [HashService, PasswordService],
+  exports: [HashService, PasswordService],
 })
 export class SecurityModule {}

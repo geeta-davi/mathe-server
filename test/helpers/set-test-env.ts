@@ -22,6 +22,7 @@ process.env.REDIS_DB = '15';
 
 // Stable test secrets so the suite never depends on a developer's .env values.
 process.env.JWT_ACCESS_SECRET = 'test-jwt-access-secret-0123456789';
+process.env.ADMIN_JWT_ACCESS_SECRET = 'test-admin-jwt-access-secret-0123456789';
 // The real GoogleAuthProvider is stubbed in createTestApp; this only satisfies
 // env validation at boot.
 process.env.GOOGLE_CLIENT_IDS = 'test-client-id';

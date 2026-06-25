@@ -55,6 +55,19 @@ export const envValidationSchema = Joi.object({
   // instead of creating a duplicate user. Off by default (identity = provider+sub).
   AUTH_LINK_BY_EMAIL: Joi.boolean().default(false),
 
+  // --- Platform staff (admin dashboard) auth ---
+  // Separate from the end-user JWT secret. Required.
+  ADMIN_JWT_ACCESS_SECRET: Joi.string().min(16).required(),
+  ADMIN_JWT_ACCESS_TTL: Joi.string().default('15m'),
+  // First SUPER_ADMIN, seeded by `npm run db:seed`. Optional — the seed skips if unset.
+  // tlds:false so dev addresses like admin@mathbooster.local are accepted.
+  ADMIN_BOOTSTRAP_EMAIL: Joi.string()
+    .email({ tlds: { allow: false } })
+    .optional(),
+  ADMIN_BOOTSTRAP_PASSWORD: Joi.string().min(8).optional(),
+  // Admin SPA base URL (for invite links, later).
+  ADMIN_APP_URL: Joi.string().uri().default('http://localhost:5174'),
+
   // --- Storage (Cloudflare R2 for avatars; `console` driver = dev/test stub) ---
   STORAGE_DRIVER: Joi.string().valid('r2', 'console').default('console'),
   R2_ACCOUNT_ID: Joi.string().when('STORAGE_DRIVER', {
@@ -111,6 +124,12 @@ export interface EnvVars {
   JWT_REFRESH_TTL_DAYS: number;
   GOOGLE_CLIENT_IDS: string;
   AUTH_LINK_BY_EMAIL: boolean;
+
+  ADMIN_JWT_ACCESS_SECRET: string;
+  ADMIN_JWT_ACCESS_TTL: string;
+  ADMIN_BOOTSTRAP_EMAIL?: string;
+  ADMIN_BOOTSTRAP_PASSWORD?: string;
+  ADMIN_APP_URL: string;
 
   STORAGE_DRIVER: 'r2' | 'console';
   R2_ACCOUNT_ID?: string;

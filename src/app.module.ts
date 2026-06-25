@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AdminModule } from './admin/admin.module';
 import { AppController, HealthController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -8,6 +9,7 @@ import { ClsConfigModule } from './config/cls.config';
 import { envValidationSchema } from './config/env.validation';
 import { HttpModule } from './config/http.config';
 import { DatabaseModule } from './database/database.module';
+import { QuestionsModule } from './questions/questions.module';
 import { RedisModule } from './redis/redis.module';
 import { SecurityModule } from './security/security.module';
 import { SessionsModule } from './sessions/sessions.module';
@@ -33,6 +35,10 @@ import { UsersModule } from './users/users.module';
     // --- Onboarding: end-user social auth + profile ---
     UsersModule,
     AuthModule,
+    // --- Admin dashboard: platform-staff auth ---
+    AdminModule,
+    // --- Content: admin-authored questions + papers ---
+    QuestionsModule,
     // Feature modules (learn, streaks, notifications, battle) are added later.
   ],
   controllers: [AppController, HealthController],
