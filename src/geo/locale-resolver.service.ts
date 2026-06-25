@@ -1,5 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { GeoIpService, normalizeCountry } from './geoip.service';
+import { getTimezone } from 'countries-and-timezones';
+
+const ISO_ALPHA2 = /^[A-Z]{2}$/;
+
+/** Upper-case + validate an ISO 3166-1 alpha-2 code; anything else → null. */
+export function normalizeCountry(
+  value: string | null | undefined,
+): string | null {
+  if (typeof value !== 'string') return null;
+  const code = value.trim().toUpperCase();
+  return ISO_ALPHA2.test(code) ? code : null;
+}
 
 /** A timezone is valid iff `Intl.DateTimeFormat` accepts it (throws otherwise). */
 function isIanaTimeZone(tz: string): boolean {
@@ -11,15 +22,15 @@ function isIanaTimeZone(tz: string): boolean {
   }
 }
 
+/** Map an IANA timezone to its primary country (handles legacy aliases like
+ *  `Asia/Calcutta` → IN). Unknown/multi-country-less zones → null. */
+function countryFromTimezone(tz: string): string | null {
+  return normalizeCountry(getTimezone(tz)?.countries?.[0]);
+}
+
 export interface LocaleResolveInput {
-  /** Country hint sent by the device (ISO alpha-2). */
-  deviceCountry?: string | null;
-  /** IANA timezone sent by the device. */
+  /** IANA timezone from the device (the location signal). */
   deviceTimezone?: string | null;
-  /** Raw request headers (for the trusted country header). */
-  headers?: Record<string, unknown> | null;
-  /** Request IP (for the offline GeoIP fallback). */
-  ip?: string | null;
 }
 
 export interface ResolvedLocale {
@@ -28,28 +39,26 @@ export interface ResolvedLocale {
 }
 
 /**
- * Turns the device hints + request signals into a clean `{ country, timezone }`.
- * Lenient by design: anything invalid resolves to `null` rather than throwing, so
- * a malformed locale hint can never block a sign-in.
+ * Turns the device timezone into a clean `{ country, timezone }`.
+ *
+ * Country is **derived from the timezone** — a reliable signal for where the user
+ * actually is. The device's locale region (`getLocales().regionCode`) is
+ * intentionally NOT used: it reflects the chosen language (e.g. an `en-GB` browser
+ * reports "GB" for a user sitting in India), not their location. The timezone
+ * (`Asia/Calcutta`) maps unambiguously to the country (`IN`).
+ *
+ * Lenient: an invalid/unmappable timezone resolves to `null`, never throws, so a
+ * bad hint can't block sign-in.
  */
 @Injectable()
 export class LocaleResolverService {
-  constructor(private readonly geoip: GeoIpService) {}
-
   resolve(input: LocaleResolveInput): ResolvedLocale {
-    // Country: device region first, then the trusted header, then offline GeoIP.
-    const country =
-      normalizeCountry(input.deviceCountry) ??
-      this.geoip.countryFromHeaders(input.headers) ??
-      this.geoip.countryFromIp(input.ip);
-
-    // Timezone is device-only — there is no reliable IP → timezone source.
     const timezone =
       typeof input.deviceTimezone === 'string' &&
       isIanaTimeZone(input.deviceTimezone)
         ? input.deviceTimezone
         : null;
-
+    const country = timezone ? countryFromTimezone(timezone) : null;
     return { country, timezone };
   }
 }

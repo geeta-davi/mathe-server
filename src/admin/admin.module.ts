@@ -5,8 +5,10 @@ import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { EnvVars } from '../config/env.validation';
 import { SessionsModule } from '../sessions/sessions.module';
+import { UsersModule } from '../users/users.module';
 import { AdminAuthController } from './admin-auth.controller';
 import { AdminAuthService } from './admin-auth.service';
+import { AdminUsersController } from './admin-users.controller';
 import { PlatformStaff } from './entities/platform-staff.entity';
 import { StaffJwtGuard } from './guards/staff-jwt.guard';
 import { StaffJwtStrategy } from './strategies/staff-jwt.strategy';
@@ -19,6 +21,7 @@ import { StaffJwtStrategy } from './strategies/staff-jwt.strategy';
 @Module({
   imports: [
     TypeOrmModule.forFeature([PlatformStaff]),
+    UsersModule,
     SessionsModule,
     PassportModule,
     JwtModule.registerAsync({
@@ -31,7 +34,7 @@ import { StaffJwtStrategy } from './strategies/staff-jwt.strategy';
       }),
     }),
   ],
-  controllers: [AdminAuthController],
+  controllers: [AdminAuthController, AdminUsersController],
   providers: [AdminAuthService, StaffJwtStrategy, StaffJwtGuard],
   exports: [PassportModule, StaffJwtGuard, TypeOrmModule],
 })

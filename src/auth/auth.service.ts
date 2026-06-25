@@ -20,11 +20,13 @@ import type { JwtPayload } from './types/jwt-payload';
 
 const PG_UNIQUE_VIOLATION = '23505';
 
-/** Device locale hints (from the client) carried into the login flow. */
+/**
+ * Device locale hints carried into the login flow. Only the timezone is used —
+ * country is derived from it (see `LocaleResolverService`), so the locale region
+ * the client may also send is intentionally not threaded here.
+ */
 export interface LoginLocaleHints {
-  country?: string | null;
   timezone?: string | null;
-  headers?: Record<string, unknown> | null;
 }
 
 /**
@@ -57,7 +59,7 @@ export class AuthService {
     const identity = await this.registry.get(provider).verify(idToken);
     const user = await this.findOrCreateUser(identity);
     this.assertLoginable(user);
-    const locale = this.localePatch(ctx, hints);
+    const locale = this.localePatch(hints);
     await this.users.update(
       { id: user.id },
       { lastLoginAt: new Date(), ...locale },
@@ -118,7 +120,7 @@ export class AuthService {
   ): Promise<TokenPair & { user: UserProfile }> {
     const user = await this.findOrCreateGuest(deviceId);
     this.assertLoginable(user);
-    const locale = this.localePatch(ctx, hints);
+    const locale = this.localePatch(hints);
     await this.users.update(
       { id: user.id },
       { lastLoginAt: new Date(), ...locale },
@@ -159,7 +161,7 @@ export class AuthService {
       );
     }
     const identity = await this.registry.get(provider).verify(idToken);
-    const locale = this.localePatch(ctx, hints);
+    const locale = this.localePatch(hints);
 
     const existing = await this.identities.findOne({
       where: {
@@ -429,19 +431,15 @@ export class AuthService {
   }
 
   /**
-   * Resolve device locale hints (+ IP fallback) into a partial User update. Only
-   * includes keys we actually resolved, so a login never overwrites a known
-   * country/timezone with null.
+   * Validate the device's locale hints into a partial User update. Only includes
+   * keys we actually resolved, so a login never overwrites a known country/timezone
+   * with null.
    */
   private localePatch(
-    ctx: AuthContext,
     hints?: LoginLocaleHints,
   ): Partial<Pick<User, 'country' | 'timezone'>> {
     const { country, timezone } = this.localeResolver.resolve({
-      deviceCountry: hints?.country,
       deviceTimezone: hints?.timezone,
-      headers: hints?.headers,
-      ip: ctx.ip,
     });
     const patch: Partial<Pick<User, 'country' | 'timezone'>> = {};
     if (country) patch.country = country;

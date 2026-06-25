@@ -32,12 +32,15 @@ describe('Profile / onboarding (/v1/me)', () => {
       displayName: string;
       needsOnboarding: boolean;
       profileComplete: boolean;
+      isPaid: boolean;
       status?: unknown;
       deletedAt?: unknown;
     }>(res.body);
     expect(body.data.displayName).toBe('Ada');
     expect(body.data.needsOnboarding).toBe(true);
     expect(body.data.profileComplete).toBe(false);
+    // ad-free flag exposed to the client, false by default
+    expect(body.data.isPaid).toBe(false);
     // presenter must not leak internal fields
     expect(body.data.status).toBeUndefined();
     expect(body.data.deletedAt).toBeUndefined();

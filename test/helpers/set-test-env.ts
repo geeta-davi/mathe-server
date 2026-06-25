@@ -30,7 +30,3 @@ process.env.GOOGLE_CLIENT_IDS = 'test-client-id';
 // Storage: use the in-process console stub (deterministic fake URLs, no network).
 process.env.STORAGE_DRIVER = 'console';
 process.env.R2_PUBLIC_BASE_URL = 'https://test-cdn.local';
-
-// Skip loading the offline GeoIP DB in tests — the locale e2e covers the device
-// and trusted-header paths (the IP path is loopback-only here, i.e. always null).
-process.env.GEOIP_ENABLED = 'false';

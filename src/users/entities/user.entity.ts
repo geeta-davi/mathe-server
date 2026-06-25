@@ -58,6 +58,13 @@ export class User extends BaseEntity {
   @Column({ type: 'boolean', default: false })
   isGuest!: boolean;
 
+  /**
+   * Paying (ad-free) user. Defaults false; flipped by an in-app purchase or an
+   * admin later. When true, the app suppresses ads for this user.
+   */
+  @Column({ type: 'boolean', default: false })
+  isPaid!: boolean;
+
   @Column({ type: 'timestamptz', nullable: true })
   lastLoginAt!: Date | null;
 

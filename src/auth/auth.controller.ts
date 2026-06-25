@@ -36,13 +36,13 @@ export class AuthController {
     @Param('provider') provider: string,
     @Body() dto: SocialLoginDto,
     @Ip() ip: string,
-    @Headers() headers: Record<string, string>,
+    @Headers('user-agent') userAgent?: string,
   ) {
     return this.auth.loginWithProvider(
       provider,
       dto.idToken,
-      { ip, userAgent: headers['user-agent'] },
-      { country: dto.country, timezone: dto.timezone, headers },
+      { ip, userAgent },
+      { timezone: dto.timezone },
     );
   }
 
@@ -54,13 +54,13 @@ export class AuthController {
   google(
     @Body() dto: SocialLoginDto,
     @Ip() ip: string,
-    @Headers() headers: Record<string, string>,
+    @Headers('user-agent') userAgent?: string,
   ) {
     return this.auth.loginWithProvider(
       AuthProviderKey.GOOGLE,
       dto.idToken,
-      { ip, userAgent: headers['user-agent'] },
-      { country: dto.country, timezone: dto.timezone, headers },
+      { ip, userAgent },
+      { timezone: dto.timezone },
     );
   }
 
@@ -70,12 +70,12 @@ export class AuthController {
   guest(
     @Body() dto: GuestLoginDto,
     @Ip() ip: string,
-    @Headers() headers: Record<string, string>,
+    @Headers('user-agent') userAgent?: string,
   ) {
     return this.auth.loginAsGuest(
       dto.deviceId,
-      { ip, userAgent: headers['user-agent'] },
-      { country: dto.country, timezone: dto.timezone, headers },
+      { ip, userAgent },
+      { timezone: dto.timezone },
     );
   }
 
@@ -92,15 +92,15 @@ export class AuthController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: UpgradeGuestDto,
     @Ip() ip: string,
-    @Headers() headers: Record<string, string>,
+    @Headers('user-agent') userAgent?: string,
   ) {
     return this.auth.upgradeGuest(
       user.id,
       user.sessionId,
       dto.provider,
       dto.idToken,
-      { ip, userAgent: headers['user-agent'] },
-      { country: dto.country, timezone: dto.timezone, headers },
+      { ip, userAgent },
+      { timezone: dto.timezone },
     );
   }
 

@@ -13,6 +13,8 @@ export interface UserProfile {
   profileComplete: boolean;
   /** True for an anonymous guest until they link a social identity. */
   isGuest: boolean;
+  /** True for a paying (ad-free) user — the app suppresses ads when true. */
+  isPaid: boolean;
   /** ISO 3166-1 alpha-2 (e.g. "IN"); null until detected at sign-in. */
   country: string | null;
   /** IANA timezone (e.g. "Asia/Kolkata"); null until detected at sign-in. */
@@ -30,6 +32,7 @@ export function presentUser(u: User): UserProfile {
     needsOnboarding: u.onboardingCompletedAt == null,
     profileComplete: u.username != null,
     isGuest: u.isGuest,
+    isPaid: u.isPaid,
     country: u.country,
     timezone: u.timezone,
     createdAt: u.createdAt,

@@ -40,6 +40,30 @@ export class UsersService {
     return user;
   }
 
+  /**
+   * Paginated user listing for the admin dashboard (newest first). Optional
+   * `search` matches email / displayName / username (case-insensitive via citext).
+   * Soft-deleted users are excluded by TypeORM's default scope.
+   */
+  listForAdmin(q: {
+    skip: number;
+    take: number;
+    search?: string;
+  }): Promise<[User[], number]> {
+    const qb = this.users
+      .createQueryBuilder('u')
+      .orderBy('u.createdAt', 'DESC')
+      .skip(q.skip)
+      .take(q.take);
+    if (q.search) {
+      qb.andWhere(
+        '(u.email ILIKE :s OR u.displayName ILIKE :s OR u.username ILIKE :s)',
+        { s: `%${q.search}%` },
+      );
+    }
+    return qb.getManyAndCount();
+  }
+
   /** Live availability check for the onboarding username field (never throws). */
   async checkUsername(rawUsername: string): Promise<UsernameAvailability> {
     const username = normalizeUsername(rawUsername);
