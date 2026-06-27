@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../../app.module';
 import { seedBootstrapStaff } from './bootstrap-staff.seed';
+import { seedContent } from './content.seed';
 
 /**
  * Idempotent database seeder. Boots the app as a standalone context (no HTTP) to
@@ -13,10 +14,16 @@ async function run(): Promise<void> {
   });
   try {
     const createdStaff = await seedBootstrapStaff(app);
+    const content = await seedContent(app);
 
+    const parts: string[] = [];
+    if (createdStaff) parts.push('bootstrap admin');
+    if (content.created) {
+      parts.push(`${content.questions} questions`, `${content.papers} papers`);
+    }
     console.log(
-      createdStaff
-        ? 'Seed complete: bootstrap SUPER_ADMIN created.'
+      parts.length
+        ? `Seed complete: ${parts.join(' + ')} created.`
         : 'Seed complete: no changes.',
     );
   } finally {
