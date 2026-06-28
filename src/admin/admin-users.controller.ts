@@ -9,6 +9,9 @@ import { UsersQueryDto } from './dto/users-query.dto';
 /**
  * Read-only user listing for the admin dashboard. Behind `@StaffAuth()` — staff JWT
  * only; end-user tokens are rejected by the separate `staff-jwt` strategy.
+ *
+ * The paid/pro flag is NOT set here — it's flipped server-side by the payment
+ * webhook after a verified purchase (see `UsersService.setPaid`).
  */
 @ApiTags('admin-users')
 @StaffAuth()

@@ -131,6 +131,18 @@ export class UsersService {
     }
   }
 
+  /**
+   * Set a user's paid (ad-free) plan flag. The single writer for `isPaid`, called
+   * by the **payment webhook** after a verified purchase (provider receipt / store
+   * notification → verify → `setPaid`). Not exposed as an admin/user endpoint.
+   * `isPaid` gates ads on the client.
+   */
+  async setPaid(userId: string, isPaid: boolean): Promise<User> {
+    const user = await this.getById(userId);
+    user.isPaid = isPaid;
+    return this.users.save(user);
+  }
+
   /** "Skip for now": mark onboarding done without claiming a username. */
   async skipOnboarding(userId: string): Promise<User> {
     const user = await this.getById(userId);

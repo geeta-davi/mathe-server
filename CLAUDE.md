@@ -4,12 +4,13 @@ NestJS 11 + TypeScript + PostgreSQL (TypeORM) + Redis (sessions). See the root
 `../CLAUDE.md` for the product goal and feature roadmap. This file is the backend's
 working conventions.
 
-**Current state: infra foundation + onboarding backend.** Built: infra (config,
-logging, envelopes, exception filter, Postgres, Redis), **Google social auth**
-(extensible registry — Apple next), **Redis-backed sessions** (refresh rotation +
-reuse-detection + instant logout), **user profile/username** onboarding, and
-**Cloudflare R2 avatar storage** (presigned uploads; `console` driver stub for
-dev/test). Feature modules (learn, streaks, notifications, battle) come later.
+**Current state: infra foundation + onboarding backend + first feature (streaks).**
+Built: infra (config, logging, envelopes, exception filter, Postgres, Redis),
+**Google social auth** (extensible registry — Apple next), **Redis-backed sessions**
+(refresh rotation + reuse-detection + instant logout), **user profile/username**
+onboarding, **Cloudflare R2 avatar storage** (presigned uploads; `console` driver
+stub for dev/test), and **daily streaks/activity** (per-user, per-day games-played →
+calendar + summary). Feature modules (learn, notifications, battle) come later.
 
 ### Onboarding endpoints
 - `POST /v1/auth/social/:provider` (+ `/v1/auth/google` alias), `POST /v1/auth/refresh`, `POST /v1/auth/logout`, `GET /v1/auth/me`
@@ -20,6 +21,41 @@ dev/test). Feature modules (learn, streaks, notifications, battle) come later.
 Auth: end-users are social-only (no password) **or anonymous guests**; identity = `AuthIdentity (provider, providerUserId)` — a guest's `provider` is `device` and `providerUserId` is a client device id (not token-verified, so it's not in the social registry). `User.isGuest` is exposed on the profile. `username`/`email` are citext-unique. The avatar flow returns a presigned R2 PUT URL; the client uploads direct to R2, then PATCHes the (own-bucket, HEAD-verified) `avatarUrl`.
 
 > **Prod migration:** the `is_guest` column + the `device` value on `auth_provider_enum` are auto-applied by dev `synchronize`; generate a migration before any non-synchronize deploy.
+
+### Streaks endpoints (`src/streaks/`)
+
+Per-user daily activity. Entity `UserActivity` (`user_activities`): `userId`,
+`activityDate` (`date`), `gameCount` — one sparse row per active **local** day, with
+a unique composite index `(user_id, activity_date)` that also backs the range scan.
+
+- `POST /v1/streaks/record` — timezone-aware **atomic upsert-increment** of *today's*
+  games count (`INSERT … ON CONFLICT … game_count + 1`); returns the summary. **This
+  is the game→streak integration point: call it when a user completes a game/drill
+  (record-after-game).** It is NOT wired to any caller yet (no playable game exists).
+- `GET /v1/streaks/summary` — `currentStreak` (consecutive days ending today/yesterday),
+  `bestStreak`, `daysPlayed`, `totalGames`, `xp` (= `totalGames * 10`, a placeholder
+  rule until a real XP system exists — derived from real plays, not fabricated).
+- `GET /v1/streaks/activity?page=&monthsPerPage=3` — **month-window** pagination, not
+  row-offset: page 1 = the most recent `monthsPerPage` months, page 2 the previous
+  window, etc. Returns sparse active-day rows in the window; `hasNext` is true while
+  the window is still after the user's account-creation month (bounds infinite scroll,
+  no `COUNT(*)`). Reuses `PaginationQueryDto`'s `page` only — `pageSize` is unused.
+
+`user_activities` auto-creates via dev `synchronize`; **migration still pending**
+(the repo has no migrations yet) — same caveat as the `is_guest` note above.
+
+### Plan / monetization
+
+`User.isPaid` (boolean, default false) is the free/pro flag — exposed on the profile,
+gates ads on the client. **Pro is granted server-side by the payment webhook**, not an
+admin or user endpoint: the payment provider (App Store / Play receipt · Stripe ·
+RevenueCat) posts a purchase event → **verify the signature/receipt** → call
+`UsersService.setPaid(userId, true)` (the single `isPaid` writer). The webhook
+controller isn't built yet — when adding it, mount a **public** route that verifies the
+provider signature *before* `setPaid` (and handle refunds/expiry → `setPaid(false)`).
+For local testing flip it directly: `UPDATE users SET is_paid = true WHERE email = '…';`.
+Also roadmap: AdMob **server-side verification (SSV)** to grant rewarded-ad rewards
+(e.g. streak freeze) from a signed AdMob callback rather than trusting the client.
 
 ## Run it locally
 
