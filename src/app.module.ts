@@ -14,6 +14,7 @@ import { RedisModule } from './redis/redis.module';
 import { SecurityModule } from './security/security.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { StorageModule } from './storage/storage.module';
+import { StreaksModule } from './streaks/streaks.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -39,7 +40,9 @@ import { UsersModule } from './users/users.module';
     AdminModule,
     // --- Content: admin-authored questions + papers ---
     QuestionsModule,
-    // Feature modules (learn, streaks, notifications, battle) are added later.
+    // --- Streaks: per-user daily activity (calendar + summary) ---
+    StreaksModule,
+    // Feature modules (learn, notifications, battle) are added later.
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
