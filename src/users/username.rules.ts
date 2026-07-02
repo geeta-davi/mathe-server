@@ -14,8 +14,6 @@ export const RESERVED_USERNAMES = new Set<string>([
   'you',
   'mathbooster',
   'math_booster',
-  'sarkaribuddy',
-  'sarkari_buddy',
   'api',
   'www',
   'mod',
